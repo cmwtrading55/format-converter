@@ -50,10 +50,18 @@
       gap: 1rem;
     }
 
+    .top-row {
+      display: flex;
+      gap: 1rem;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
     .destinations {
       display: flex;
       gap: 0.5rem;
       flex-wrap: wrap;
+      flex: 1;
     }
 
     .dest-btn {
@@ -76,6 +84,60 @@
       border-color: var(--accent);
       background: var(--accent);
       color: #fff;
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .toggle {
+      position: relative;
+      width: 36px;
+      height: 20px;
+      cursor: pointer;
+    }
+
+    .toggle input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .toggle-track {
+      position: absolute;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: var(--border);
+      border-radius: 10px;
+      transition: background 0.2s;
+    }
+
+    .toggle input:checked + .toggle-track {
+      background: var(--accent);
+    }
+
+    .toggle-thumb {
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 16px;
+      height: 16px;
+      background: #fff;
+      border-radius: 50%;
+      transition: transform 0.2s;
+      pointer-events: none;
+    }
+
+    .toggle input:checked ~ .toggle-thumb {
+      transform: translateX(16px);
+    }
+
+    .toggle-label {
+      font-size: 0.8rem;
+      color: var(--text-dim);
+      user-select: none;
+      cursor: pointer;
     }
 
     .panels {
@@ -256,31 +318,6 @@
       font-family: monospace;
       font-size: 0.7rem;
     }
-
-    .tab-row {
-      display: flex;
-      gap: 0;
-      border-bottom: 1px solid var(--border);
-      margin-bottom: 0.5rem;
-    }
-
-    .tab-btn {
-      padding: 0.4rem 0.75rem;
-      background: none;
-      border: none;
-      color: var(--text-dim);
-      font-size: 0.8rem;
-      cursor: pointer;
-      border-bottom: 2px solid transparent;
-      transition: all 0.15s;
-    }
-
-    .tab-btn:hover { color: var(--text); }
-
-    .tab-btn.active {
-      color: var(--accent);
-      border-bottom-color: var(--accent);
-    }
   </style>
 </head>
 <body>
@@ -288,13 +325,23 @@
   <p class="subtitle">Paste from terminal, copy for any chat app</p>
 
   <div class="container">
-    <div class="destinations">
-      <button class="dest-btn active" data-dest="telegram">Telegram</button>
-      <button class="dest-btn" data-dest="whatsapp">WhatsApp</button>
-      <button class="dest-btn" data-dest="gchat">Google Chat</button>
-      <button class="dest-btn" data-dest="gdocs">Google Docs</button>
-      <button class="dest-btn" data-dest="slack">Slack</button>
-      <button class="dest-btn" data-dest="plain">Plain Text</button>
+    <div class="top-row">
+      <div class="destinations">
+        <button class="dest-btn active" data-dest="telegram">Telegram</button>
+        <button class="dest-btn" data-dest="whatsapp">WhatsApp</button>
+        <button class="dest-btn" data-dest="gchat">Google Chat</button>
+        <button class="dest-btn" data-dest="gdocs">Google Docs</button>
+        <button class="dest-btn" data-dest="slack">Slack</button>
+        <button class="dest-btn" data-dest="plain">Plain Text</button>
+      </div>
+      <div class="toggle-row">
+        <label class="toggle">
+          <input type="checkbox" id="smartDetect" checked>
+          <span class="toggle-track"></span>
+          <span class="toggle-thumb"></span>
+        </label>
+        <label class="toggle-label" for="smartDetect">Smart detect</label>
+      </div>
     </div>
 
     <div id="formatHint" class="format-hint"></div>
@@ -305,26 +352,21 @@
           <span class="panel-label">Input (paste from terminal)</span>
           <button class="btn btn-secondary" onclick="clearInput()">Clear</button>
         </div>
-        <textarea id="input" placeholder="Paste your terminal output here...&#10;&#10;Supports GitHub-flavoured markdown:&#10;**bold**, *italic*, `code`, ```code blocks```, - lists, etc."></textarea>
+        <textarea id="input" placeholder="Paste your terminal output here...&#10;&#10;Works with both:&#10;- Raw markdown (**bold**, # headings)&#10;- Plain text (auto-detects headings when Smart Detect is on)"></textarea>
       </div>
 
       <div class="panel">
         <div class="panel-header">
           <span class="panel-label">Output</span>
-          <div class="tab-row" style="margin:0; border:0;">
-            <button class="tab-btn active" data-tab="converted">Converted</button>
-            <button class="tab-btn" data-tab="preview">Preview</button>
-          </div>
         </div>
         <textarea id="output" class="output" readonly></textarea>
-        <div id="preview" class="preview-box" style="display:none;"></div>
       </div>
     </div>
 
     <div class="actions">
       <button class="btn btn-primary" onclick="convert()">Convert</button>
       <button class="btn btn-success" onclick="copyOutput()">Copy to Clipboard</button>
-      <button class="btn btn-success" onclick="copyRich()">Copy Rich Text</button>
+      <button class="btn btn-success" onclick="copyRich()">Copy Rich Text (Docs)</button>
     </div>
   </div>
 
@@ -333,10 +375,9 @@
   <script>
     const inputEl = document.getElementById('input');
     const outputEl = document.getElementById('output');
-    const previewEl = document.getElementById('preview');
     const hintEl = document.getElementById('formatHint');
+    const smartDetectEl = document.getElementById('smartDetect');
     let currentDest = 'telegram';
-    let currentTab = 'converted';
 
     // Destination buttons
     document.querySelectorAll('.dest-btn').forEach(btn => {
@@ -349,32 +390,17 @@
       });
     });
 
-    // Tab buttons
-    document.querySelectorAll('.tab-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        currentTab = btn.dataset.tab;
-        if (currentTab === 'converted') {
-          outputEl.style.display = '';
-          previewEl.style.display = 'none';
-        } else {
-          outputEl.style.display = 'none';
-          previewEl.style.display = '';
-        }
-      });
-    });
-
-    // Auto-convert on input
+    // Auto-convert on input or toggle change
     inputEl.addEventListener('input', () => convert());
+    smartDetectEl.addEventListener('change', () => convert());
 
     const FORMAT_HINTS = {
-      telegram: 'Telegram uses <code>**bold**</code>, <code>__italic__</code>, <code>`code`</code>, <code>```code blocks```</code>, <code>~~strike~~</code>, <code>__**bold italic**__</code>. Paste as-is into Telegram.',
-      whatsapp: 'WhatsApp uses <code>*bold*</code>, <code>_italic_</code>, <code>~strikethrough~</code>, <code>```monospace```</code>. No nested formatting. Paste as-is.',
-      gchat: 'Google Chat uses <code>*bold*</code>, <code>_italic_</code>, <code>~strike~</code>, <code>`code`</code>. Paste as-is into the chat input.',
-      gdocs: 'Google Docs needs rich text. Use "Copy Rich Text" to paste with bold, italic, headings, and lists preserved.',
-      slack: 'Slack uses <code>*bold*</code>, <code>_italic_</code>, <code>~strike~</code>, <code>`code`</code>, <code>```code blocks```</code>. Paste as-is.',
-      plain: 'Plain text with no formatting markers. Suitable for SMS, email subjects, or any context where markup would show as literal characters.',
+      telegram: 'Telegram: bold subheadings, clean lists, inline code preserved. Paste directly.',
+      whatsapp: 'WhatsApp: <code>*bold*</code> subheadings, <code>_italic_</code>, <code>~strike~</code>. Paste directly into chat.',
+      gchat: 'Google Chat: <code>*bold*</code>, <code>_italic_</code>, <code>~strike~</code>, <code>`code`</code>. Paste directly.',
+      gdocs: 'Google Docs: use "Copy Rich Text" for formatted paste with bold, italic, headings.',
+      slack: 'Slack: <code>*bold*</code>, <code>_italic_</code>, <code>~strike~</code>, <code>`code`</code>. Paste directly.',
+      plain: 'Plain text, all formatting markers stripped.',
     };
 
     function updateHint() {
@@ -382,91 +408,144 @@
     }
     updateHint();
 
-    // --- Markdown Parsing ---
+    // --- Smart Structure Detection ---
+    // Detects plain-text headings when there are no markdown markers present.
+    // A line is a heading if it's short, doesn't end with sentence punctuation,
+    // isn't a list item, and is followed by longer content.
 
-    function parseMarkdown(text) {
-      // Normalise line endings
-      text = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
-      return text;
+    function hasMarkdown(text) {
+      // Check if text already contains markdown formatting
+      if (/^#{1,6}\s/m.test(text)) return true;
+      if (/\*{2}.+?\*{2}/.test(text)) return true;
+      if (/\*{3}.+?\*{3}/.test(text)) return true;
+      if (/```[\s\S]*?```/.test(text)) return true;
+      return false;
     }
 
-    // --- Converters ---
+    function isHeadingCandidate(line, nextNonEmptyLine) {
+      const trimmed = line.trim();
+      if (!trimmed) return false;
 
-    function convertToTelegram(md) {
-      let text = md;
+      // Too long to be a heading
+      if (trimmed.length > 60) return false;
 
-      // Code blocks: keep as ```
-      // Already in correct format for Telegram
+      // Already looks like a list item
+      if (/^\s*[-*]\s/.test(line)) return false;
+      if (/^\s*\d+\.\s/.test(line)) return false;
 
-      // Headers: make bold
-      text = text.replace(/^#{1,6}\s+(.+)$/gm, '**$1**');
+      // Ends with sentence punctuation (likely body text)
+      if (/[.!?;,:]$/.test(trimmed)) return false;
 
-      // Bold+italic: ***text*** or ___text___ -> __**text**__
-      text = text.replace(/\*{3}(.+?)\*{3}/g, '__**$1**__');
+      // Ends with a closing paren after a long phrase (likely body text)
+      if (trimmed.length > 40 && /\)$/.test(trimmed)) return false;
 
-      // Bold: already **text** in Telegram markdown
-      // Italic: *text* -> __text__ for Telegram (Telegram uses __ for italic in MarkdownV2)
-      // Actually Telegram's markdown mode uses *bold* and _italic_ but MarkdownV2 uses **bold** and __italic__
-      // The standard paste format uses: **bold**, __italic__, `code`, ```code```, ~~strike~~
-      // Let's keep ** for bold and convert single * to __ for italic
+      // If no next line, could still be a heading if short enough
+      if (!nextNonEmptyLine) return trimmed.length <= 30;
 
-      // Handle _italic_ (underscore style) -> __italic__
-      // Handle *italic* (single asterisk, not double) -> __italic__
-      // We need to be careful not to touch ** bold **
+      // Next line should be longer or be a list, to confirm this is a heading
+      const nextTrimmed = nextNonEmptyLine.trim();
+      if (nextTrimmed.length > trimmed.length) return true;
+      if (/^\s*[-*]\s/.test(nextNonEmptyLine)) return true;
+      if (/^\s*\d+\.\s/.test(nextNonEmptyLine)) return true;
 
-      // First, protect code blocks and inline code
+      // Short line followed by equally short line - not a heading
+      return false;
+    }
+
+    function detectStructure(text) {
+      const lines = text.split('\n');
+      const result = [];
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        const trimmed = line.trim();
+
+        // Find next non-empty line
+        let nextNonEmpty = null;
+        for (let j = i + 1; j < lines.length; j++) {
+          if (lines[j].trim()) {
+            nextNonEmpty = lines[j];
+            break;
+          }
+        }
+
+        // Find previous non-empty line
+        let prevNonEmpty = null;
+        for (let j = i - 1; j >= 0; j--) {
+          if (lines[j].trim()) {
+            prevNonEmpty = lines[j];
+            break;
+          }
+        }
+
+        // Detect heading: short line, not a list item, followed by longer content
+        // Also check if preceded by blank line or is first line (stronger signal)
+        const precededByBlank = i === 0 || (prevNonEmpty === null) ||
+          (i > 0 && lines[i - 1].trim() === '');
+
+        if (trimmed && precededByBlank && isHeadingCandidate(line, nextNonEmpty)) {
+          // Mark as heading by adding ## prefix (will be converted per-destination)
+          result.push('## ' + trimmed);
+        } else {
+          result.push(line);
+        }
+      }
+
+      return result.join('\n');
+    }
+
+    // --- Core converter: markdown to destination format ---
+
+    function protectCode(text) {
       const codeBlocks = [];
       text = text.replace(/```[\s\S]*?```/g, match => {
         codeBlocks.push(match);
         return `\x00CB${codeBlocks.length - 1}\x00`;
       });
-
       const inlineCodes = [];
       text = text.replace(/`[^`]+`/g, match => {
         inlineCodes.push(match);
         return `\x00IC${inlineCodes.length - 1}\x00`;
       });
+      return { text, codeBlocks, inlineCodes };
+    }
 
-      // Strikethrough: ~~text~~ is already correct for Telegram
-
-      // Bullet points: keep as-is (- or *)
-      // Convert * bullets to - to avoid confusion with bold
-      text = text.replace(/^(\s*)\* /gm, '$1- ');
-
-      // Single italic *text* (not **bold**) -> __text__
-      text = text.replace(/(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)/g, '__$1__');
-
-      // Single italic _text_ (not __bold italic__) -> __text__
-      // Already underscore, Telegram uses __ for italic so single _ needs doubling
-      text = text.replace(/(?<!_)_(?!_)(.+?)(?<!_)_(?!_)/g, '__$1__');
-
-      // Restore code
+    function restoreCode(text, codeBlocks, inlineCodes) {
       text = text.replace(/\x00IC(\d+)\x00/g, (_, i) => inlineCodes[i]);
       text = text.replace(/\x00CB(\d+)\x00/g, (_, i) => codeBlocks[i]);
+      return text;
+    }
+
+    function convertToTelegram(md) {
+      let { text, codeBlocks, inlineCodes } = protectCode(md);
+
+      // Headers -> bold
+      text = text.replace(/^#{1,6}\s+(.+)$/gm, '*$1*');
+
+      // Bold+italic
+      text = text.replace(/\*{3}(.+?)\*{3}/g, '*$1*');
+
+      // Bold **text** -> *text* (Telegram standard mode)
+      text = text.replace(/\*{2}(.+?)\*{2}/g, '*$1*');
+
+      // Strikethrough
+      text = text.replace(/~~(.+?)~~/g, '~$1~');
+
+      // Convert * bullets to - to avoid confusion with bold markers
+      text = text.replace(/^(\s*)\* /gm, '$1- ');
+
+      // Italic _text_ stays as _text_ in Telegram standard mode
 
       // Links: [text](url) -> text (url)
       text = text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1 ($2)');
 
-      return text;
+      return restoreCode(text, codeBlocks, inlineCodes);
     }
 
     function convertToWhatsApp(md) {
-      let text = md;
+      let { text, codeBlocks, inlineCodes } = protectCode(md);
 
-      // Protect code blocks
-      const codeBlocks = [];
-      text = text.replace(/```[\s\S]*?```/g, match => {
-        codeBlocks.push(match);
-        return `\x00CB${codeBlocks.length - 1}\x00`;
-      });
-
-      const inlineCodes = [];
-      text = text.replace(/`[^`]+`/g, match => {
-        inlineCodes.push(match);
-        return `\x00IC${inlineCodes.length - 1}\x00`;
-      });
-
-      // Headers: make bold with WhatsApp syntax
+      // Headers -> bold with WhatsApp *bold*
       text = text.replace(/^#{1,6}\s+(.+)$/gm, '*$1*');
 
       // Bold+italic: ***text*** -> *_text_*
@@ -475,13 +554,6 @@
       // Bold: **text** -> *text*
       text = text.replace(/\*{2}(.+?)\*{2}/g, '*$1*');
 
-      // Italic: _text_ stays as _text_
-      // Single *text* that isn't bold -> _text_
-      // After converting **->*, remaining single * pairs are italic
-      // Actually let's handle this more carefully
-      // At this point ** has been converted to *, so any remaining unmatched patterns...
-      // Let's just handle _text_ which stays the same in WhatsApp
-
       // Strikethrough: ~~text~~ -> ~text~
       text = text.replace(/~~(.+?)~~/g, '~$1~');
 
@@ -491,30 +563,13 @@
       // Links
       text = text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1 ($2)');
 
-      // Restore code (WhatsApp uses ``` for blocks, ` for inline - same as markdown)
-      text = text.replace(/\x00IC(\d+)\x00/g, (_, i) => inlineCodes[i]);
-      text = text.replace(/\x00CB(\d+)\x00/g, (_, i) => codeBlocks[i]);
-
-      return text;
+      return restoreCode(text, codeBlocks, inlineCodes);
     }
 
     function convertToGChat(md) {
-      let text = md;
+      let { text, codeBlocks, inlineCodes } = protectCode(md);
 
-      // Protect code blocks and inline code
-      const codeBlocks = [];
-      text = text.replace(/```[\s\S]*?```/g, match => {
-        codeBlocks.push(match);
-        return `\x00CB${codeBlocks.length - 1}\x00`;
-      });
-
-      const inlineCodes = [];
-      text = text.replace(/`[^`]+`/g, match => {
-        inlineCodes.push(match);
-        return `\x00IC${inlineCodes.length - 1}\x00`;
-      });
-
-      // Headers: make bold
+      // Headers -> bold
       text = text.replace(/^#{1,6}\s+(.+)$/gm, '*$1*');
 
       // Bold+italic
@@ -522,8 +577,6 @@
 
       // Bold: **text** -> *text*
       text = text.replace(/\*{2}(.+?)\*{2}/g, '*$1*');
-
-      // Italic: _text_ stays as _text_ for Google Chat
 
       // Strikethrough: ~~text~~ -> ~text~
       text = text.replace(/~~(.+?)~~/g, '~$1~');
@@ -534,29 +587,13 @@
       // Links
       text = text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1 ($2)');
 
-      // Restore
-      text = text.replace(/\x00IC(\d+)\x00/g, (_, i) => inlineCodes[i]);
-      text = text.replace(/\x00CB(\d+)\x00/g, (_, i) => codeBlocks[i]);
-
-      return text;
+      return restoreCode(text, codeBlocks, inlineCodes);
     }
 
     function convertToSlack(md) {
-      let text = md;
+      let { text, codeBlocks, inlineCodes } = protectCode(md);
 
-      const codeBlocks = [];
-      text = text.replace(/```[\s\S]*?```/g, match => {
-        codeBlocks.push(match);
-        return `\x00CB${codeBlocks.length - 1}\x00`;
-      });
-
-      const inlineCodes = [];
-      text = text.replace(/`[^`]+`/g, match => {
-        inlineCodes.push(match);
-        return `\x00IC${inlineCodes.length - 1}\x00`;
-      });
-
-      // Headers: bold
+      // Headers -> bold
       text = text.replace(/^#{1,6}\s+(.+)$/gm, '*$1*');
 
       // Bold+italic
@@ -564,8 +601,6 @@
 
       // Bold: **text** -> *text*
       text = text.replace(/\*{2}(.+?)\*{2}/g, '*$1*');
-
-      // Italic _text_ stays
 
       // Strikethrough
       text = text.replace(/~~(.+?)~~/g, '~$1~');
@@ -576,10 +611,7 @@
       // Links: [text](url) -> <url|text>
       text = text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<$2|$1>');
 
-      text = text.replace(/\x00IC(\d+)\x00/g, (_, i) => inlineCodes[i]);
-      text = text.replace(/\x00CB(\d+)\x00/g, (_, i) => codeBlocks[i]);
-
-      return text;
+      return restoreCode(text, codeBlocks, inlineCodes);
     }
 
     function convertToPlain(md) {
@@ -601,7 +633,7 @@
       text = text.replace(/(?<!_)_(?!_)(.+?)(?<!_)_(?!_)/g, '$1');
       text = text.replace(/~~(.+?)~~/g, '$1');
 
-      // Bullets: keep as -
+      // Bullets
       text = text.replace(/^(\s*)\* /gm, '$1- ');
 
       // Links
@@ -617,7 +649,7 @@
       const codeBlocks = [];
       html = html.replace(/```(\w*)\n([\s\S]*?)```/g, (_, lang, code) => {
         const escaped = code.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-        codeBlocks.push(`<pre style="background:#f4f4f4;padding:8px;border-radius:4px;font-family:monospace;font-size:13px;overflow-x:auto;"><code>${escaped}</code></pre>`);
+        codeBlocks.push(`<pre style="background:#f4f4f4;padding:8px;border-radius:4px;font-family:monospace;font-size:13px;"><code>${escaped}</code></pre>`);
         return `\x00CB${codeBlocks.length - 1}\x00`;
       });
 
@@ -632,26 +664,14 @@
       html = html.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
       // Headers
-      html = html.replace(/^######\s+(.+)$/gm, '<h6>$1</h6>');
-      html = html.replace(/^#####\s+(.+)$/gm, '<h5>$1</h5>');
-      html = html.replace(/^####\s+(.+)$/gm, '<h4>$1</h4>');
-      html = html.replace(/^###\s+(.+)$/gm, '<h3>$1</h3>');
-      html = html.replace(/^##\s+(.+)$/gm, '<h2>$1</h2>');
-      html = html.replace(/^#\s+(.+)$/gm, '<h1>$1</h1>');
+      html = html.replace(/^#{1,2}\s+(.+)$/gm, '<h2 style="font-size:16px;font-weight:bold;margin:12px 0 4px;">$1</h2>');
+      html = html.replace(/^#{3,6}\s+(.+)$/gm, '<h3 style="font-size:14px;font-weight:bold;margin:8px 0 4px;">$1</h3>');
 
       // Bold + italic
       html = html.replace(/\*{3}(.+?)\*{3}/g, '<strong><em>$1</em></strong>');
-
-      // Bold
       html = html.replace(/\*{2}(.+?)\*{2}/g, '<strong>$1</strong>');
-
-      // Italic (asterisk)
       html = html.replace(/(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)/g, '<em>$1</em>');
-
-      // Italic (underscore)
       html = html.replace(/(?<!_)_(?!_)(.+?)(?<!_)_(?!_)/g, '<em>$1</em>');
-
-      // Strikethrough
       html = html.replace(/~~(.+?)~~/g, '<del>$1</del>');
 
       // Links
@@ -660,24 +680,14 @@
       // Blockquotes
       html = html.replace(/^&gt;\s?(.+)$/gm, '<blockquote style="border-left:3px solid #ccc;padding-left:8px;color:#666;">$1</blockquote>');
 
-      // Unordered lists
-      html = html.replace(/^(\s*)[-*]\s+(.+)$/gm, (_, indent, content) => {
-        const level = Math.floor(indent.length / 2);
-        return `<li data-level="${level}">${content}</li>`;
-      });
+      // Lists
+      html = html.replace(/^(\s*)[-*]\s+(.+)$/gm, '<li style="margin:2px 0;">$2</li>');
+      html = html.replace(/((?:<li[^>]*>.*<\/li>\n?)+)/g, '<ul style="padding-left:20px;margin:4px 0;">$1</ul>');
 
-      // Wrap consecutive <li> in <ul>
-      html = html.replace(/((?:<li[^>]*>.*<\/li>\n?)+)/g, '<ul style="padding-left:20px;">$1</ul>');
-
-      // Ordered lists
-      html = html.replace(/^(\s*)\d+\.\s+(.+)$/gm, '<li>$2</li>');
-
-      // Paragraphs: wrap non-tag lines
+      // Paragraphs
       const lines = html.split('\n');
       const processed = [];
-      let inBlock = false;
-      for (let i = 0; i < lines.length; i++) {
-        const line = lines[i];
+      for (const line of lines) {
         if (line.match(/^<(h[1-6]|ul|ol|li|pre|blockquote|div)/)) {
           processed.push(line);
         } else if (line.match(/\x00CB\d+\x00/)) {
@@ -685,7 +695,7 @@
         } else if (line.trim() === '') {
           processed.push('');
         } else {
-          processed.push(`<p>${line}</p>`);
+          processed.push(`<p style="margin:4px 0;">${line}</p>`);
         }
       }
       html = processed.join('\n');
@@ -693,65 +703,54 @@
       // Restore code
       html = html.replace(/\x00IC(\d+)\x00/g, (_, i) => inlineCodes[i]);
       html = html.replace(/\x00CB(\d+)\x00/g, (_, i) => codeBlocks[i]);
-
-      // Clean up empty paragraphs
       html = html.replace(/<p><\/p>/g, '');
-      html = html.replace(/<p>\s*<\/p>/g, '');
 
       return html;
     }
 
+    // --- Main convert ---
+
     function convert() {
-      const input = inputEl.value;
-      if (!input.trim()) {
+      const raw = inputEl.value;
+      if (!raw.trim()) {
         outputEl.value = '';
-        previewEl.innerHTML = '';
         return;
       }
 
-      const md = parseMarkdown(input);
-      let result;
+      // Normalise line endings
+      let text = raw.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
 
+      // Smart detect: if enabled and no markdown markers found, detect structure
+      const smart = smartDetectEl.checked;
+      if (smart && !hasMarkdown(text)) {
+        text = detectStructure(text);
+      }
+
+      let result;
       switch (currentDest) {
-        case 'telegram':
-          result = convertToTelegram(md);
-          break;
-        case 'whatsapp':
-          result = convertToWhatsApp(md);
-          break;
-        case 'gchat':
-          result = convertToGChat(md);
-          break;
-        case 'gdocs':
-          result = convertToPlain(md); // Show plain in textarea, rich copy via button
-          break;
-        case 'slack':
-          result = convertToSlack(md);
-          break;
-        case 'plain':
-          result = convertToPlain(md);
-          break;
-        default:
-          result = md;
+        case 'telegram':  result = convertToTelegram(text); break;
+        case 'whatsapp':  result = convertToWhatsApp(text); break;
+        case 'gchat':     result = convertToGChat(text); break;
+        case 'slack':     result = convertToSlack(text); break;
+        case 'gdocs':     result = convertToPlain(text); break;
+        case 'plain':     result = convertToPlain(text); break;
+        default:          result = text;
       }
 
       outputEl.value = currentDest === 'gdocs'
-        ? '(Use "Copy Rich Text" button to copy formatted text for Google Docs)\n\n' + result
+        ? '(Use "Copy Rich Text" to paste with formatting into Google Docs)\n\n' + result
         : result;
-
-      // Update preview
-      previewEl.innerHTML = markdownToHtml(md);
     }
 
     function copyOutput() {
-      const text = currentDest === 'gdocs'
-        ? outputEl.value.replace('(Use "Copy Rich Text" button to copy formatted text for Google Docs)\n\n', '')
-        : outputEl.value;
+      let text = outputEl.value;
+      if (currentDest === 'gdocs') {
+        text = text.replace('(Use "Copy Rich Text" to paste with formatting into Google Docs)\n\n', '');
+      }
 
       navigator.clipboard.writeText(text).then(() => {
         showToast('Copied to clipboard');
       }).catch(() => {
-        // Fallback
         outputEl.select();
         document.execCommand('copy');
         showToast('Copied to clipboard');
@@ -759,28 +758,30 @@
     }
 
     function copyRich() {
-      const md = parseMarkdown(inputEl.value);
-      const html = markdownToHtml(md);
+      let raw = inputEl.value.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+      const smart = smartDetectEl.checked;
+      if (smart && !hasMarkdown(raw)) {
+        raw = detectStructure(raw);
+      }
 
-      const blob = new Blob([html], { type: 'text/html' });
-      const textBlob = new Blob([convertToPlain(md)], { type: 'text/plain' });
+      const html = markdownToHtml(raw);
+      const plain = convertToPlain(raw);
 
       navigator.clipboard.write([
         new ClipboardItem({
-          'text/html': blob,
-          'text/plain': textBlob,
+          'text/html': new Blob([html], { type: 'text/html' }),
+          'text/plain': new Blob([plain], { type: 'text/plain' }),
         })
       ]).then(() => {
-        showToast('Rich text copied - paste into Google Docs');
+        showToast('Rich text copied, paste into Google Docs');
       }).catch(() => {
-        showToast('Rich copy failed - use plain copy instead');
+        showToast('Rich copy failed, use plain copy instead');
       });
     }
 
     function clearInput() {
       inputEl.value = '';
       outputEl.value = '';
-      previewEl.innerHTML = '';
     }
 
     function showToast(msg) {
@@ -790,7 +791,6 @@
       setTimeout(() => toast.classList.remove('visible'), 2000);
     }
 
-    // Initial convert in case there's content
     convert();
   </script>
 </body>
