@@ -408,6 +408,92 @@
     }
     updateHint();
 
+    // --- Text Cleanup ---
+    // Always runs first. Fixes terminal copy-paste artefacts:
+    // - Unwraps lines broken by terminal width (numbered/bullet list continuations)
+    // - Normalises indentation on list items
+    // - Collapses excessive blank lines
+
+    function cleanupText(text) {
+      let lines = text.split('\n');
+      const result = [];
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        const trimmed = line.trim();
+
+        if (trimmed && result.length > 0) {
+          const prevLine = result[result.length - 1];
+          const prevTrimmed = prevLine.trim();
+
+          // Skip if this starts a new numbered/bullet item
+          const thisStartsNewItem = /^\s*\d+[\.\)]\s/.test(line) || /^\s*[-*]\s/.test(line);
+          if (thisStartsNewItem) {
+            result.push(line);
+            continue;
+          }
+
+          // Don't merge into a heading candidate (short, no trailing punct, after blank)
+          const prevIsShortNoTrailingPunct = prevTrimmed.length <= 40 &&
+            !/[.!?:,;)\]"']$/.test(prevTrimmed) &&
+            !/^\d+[\.\)]\s/.test(prevTrimmed) &&
+            !/^[-*]\s/.test(prevTrimmed);
+          const prevPrevBlank = result.length >= 2 && result[result.length - 2].trim() === '';
+          const prevLooksLikeHeading = prevIsShortNoTrailingPunct && (prevPrevBlank || result.length === 1);
+
+          if (prevLooksLikeHeading) {
+            result.push(line);
+            continue;
+          }
+
+          // Continuation detection
+          const prevEndsCleanly = /[.!?]\s*$/.test(prevTrimmed);
+          const startsLower = /^[a-z]/.test(trimmed);
+          const prevIsListItem = /^\d+[\.\)]\s/.test(prevTrimmed) || /^[-*]\s/.test(prevTrimmed);
+
+          // Case 1: prev doesn't end cleanly + this starts lowercase
+          if (!prevEndsCleanly && startsLower) {
+            result[result.length - 1] = prevLine.replace(/\s*$/, '') + ' ' + trimmed;
+            continue;
+          }
+
+          // Case 2: prev ends with comma (more content expected)
+          if (/,\s*$/.test(prevTrimmed)) {
+            result[result.length - 1] = prevLine.replace(/\s*$/, '') + ' ' + trimmed;
+            continue;
+          }
+
+          // Case 3: prev is a list item that doesn't end cleanly + this is indented
+          if (prevIsListItem && !prevEndsCleanly && /^\s{2,}/.test(line)) {
+            result[result.length - 1] = prevLine.replace(/\s*$/, '') + ' ' + trimmed;
+            continue;
+          }
+
+          // Case 4: same indentation, prev is body text (not heading), doesn't end cleanly
+          const prevIndent = prevLine.match(/^(\s*)/)[1].length;
+          const thisIndent = line.match(/^(\s*)/)[1].length;
+          if (!prevEndsCleanly && !prevLooksLikeHeading &&
+              thisIndent === prevIndent && thisIndent > 0 &&
+              prevTrimmed.length > 20) {
+            result[result.length - 1] = prevLine.replace(/\s*$/, '') + ' ' + trimmed;
+            continue;
+          }
+        }
+
+        result.push(line);
+      }
+
+      let output = result.join('\n');
+      // Normalise numbered list indentation
+      output = output.replace(/^[ \t]+(\d+[\.\)]\s)/gm, '$1');
+      // Normalise top-level bullet indentation (1-3 spaces)
+      output = output.replace(/^[ \t]{1,3}([-*]\s)/gm, '$1');
+      // Collapse excessive blank lines
+      output = output.replace(/\n{4,}/g, '\n\n\n');
+
+      return output;
+    }
+
     // --- Smart Structure Detection ---
     // Detects plain-text headings when there are no markdown markers present.
     // A line is a heading if it's short, doesn't end with sentence punctuation,
@@ -720,6 +806,9 @@
       // Normalise line endings
       let text = raw.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
 
+      // Always clean up terminal copy-paste artefacts
+      text = cleanupText(text);
+
       // Smart detect: if enabled and no markdown markers found, detect structure
       const smart = smartDetectEl.checked;
       if (smart && !hasMarkdown(text)) {
@@ -759,6 +848,7 @@
 
     function copyRich() {
       let raw = inputEl.value.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+      raw = cleanupText(raw);
       const smart = smartDetectEl.checked;
       if (smart && !hasMarkdown(raw)) {
         raw = detectStructure(raw);
