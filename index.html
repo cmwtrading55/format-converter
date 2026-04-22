@@ -357,14 +357,15 @@
 
       <div class="panel">
         <div class="panel-header">
-          <span class="panel-label">Output</span>
+          <span class="panel-label">Output (editable)</span>
+          <button class="btn btn-secondary" onclick="regenerateOutput()">Regenerate</button>
         </div>
-        <textarea id="output" class="output" readonly></textarea>
+        <textarea id="output" class="output"></textarea>
       </div>
     </div>
 
     <div class="actions">
-      <button class="btn btn-primary" onclick="convert()">Convert</button>
+      <button class="btn btn-primary" onclick="regenerateOutput()">Convert</button>
       <button class="btn btn-success" onclick="copyOutput()">Copy to Clipboard</button>
       <button class="btn btn-success" onclick="copyRich()">Copy Rich Text (Docs)</button>
     </div>
@@ -378,21 +379,26 @@
     const hintEl = document.getElementById('formatHint');
     const smartDetectEl = document.getElementById('smartDetect');
     let currentDest = 'telegram';
+    let outputIsDirty = false;
 
-    // Destination buttons
+    // Destination buttons - always regenerate (user switching format means they want fresh output)
     document.querySelectorAll('.dest-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         document.querySelectorAll('.dest-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         currentDest = btn.dataset.dest;
         updateHint();
+        outputIsDirty = false;
         convert();
       });
     });
 
-    // Auto-convert on input or toggle change
-    inputEl.addEventListener('input', () => convert());
-    smartDetectEl.addEventListener('change', () => convert());
+    // Auto-convert on input (unless user has edited output manually)
+    inputEl.addEventListener('input', () => { if (!outputIsDirty) convert(); });
+    smartDetectEl.addEventListener('change', () => { outputIsDirty = false; convert(); });
+
+    // Track manual edits to the output so we don't overwrite them
+    outputEl.addEventListener('input', () => { outputIsDirty = true; });
 
     const FORMAT_HINTS = {
       telegram: 'Telegram: bold subheadings, clean lists, inline code preserved. Paste directly.',
@@ -407,6 +413,49 @@
       hintEl.innerHTML = FORMAT_HINTS[currentDest] || '';
     }
     updateHint();
+
+    // --- Left-border strip ---
+    // Strips vertical border characters that get copied from Claude Code terminal UI,
+    // chat panels, and similar bordered text. Runs before anything else.
+    // Handles: box-drawing verticals (│ ┃ ┆ ┇ ┊ ┋ ▎ ▏ ┊ ┋ ║) and ASCII pipe (|).
+    // Deliberately does NOT strip > since that's a valid markdown blockquote marker.
+    // Runs repeatedly per line so nested borders ("│ │ text") all come off.
+    function stripLeftBorders(text) {
+      return text
+        .split('\n')
+        .map(line => {
+          let prev;
+          do {
+            prev = line;
+            line = line.replace(/^[ \t]*[│┃┆┇┊┋▎▏║|][ \t]?/, '');
+          } while (line !== prev);
+          return line;
+        })
+        .join('\n');
+    }
+
+    // --- Paragraph indent strip ---
+    // After cleanup, removes leading indent from plain paragraph lines.
+    // Preserves: list items, headings, blockquotes, and lines inside fenced code blocks.
+    function stripParagraphIndents(text) {
+      const lines = text.split('\n');
+      const result = [];
+      let inFence = false;
+      for (const line of lines) {
+        if (/^\s*```/.test(line)) {
+          inFence = !inFence;
+          result.push(line);
+          continue;
+        }
+        if (inFence) { result.push(line); continue; }
+        if (/^\s*[-*]\s/.test(line)) { result.push(line); continue; }
+        if (/^\s*\d+[\.\)]\s/.test(line)) { result.push(line); continue; }
+        if (/^\s*>\s/.test(line)) { result.push(line); continue; }
+        if (/^\s*#/.test(line)) { result.push(line); continue; }
+        result.push(line.replace(/^[ \t]+/, ''));
+      }
+      return result.join('\n');
+    }
 
     // --- Text Cleanup ---
     // Always runs first. Fixes terminal copy-paste artefacts:
@@ -806,8 +855,14 @@
       // Normalise line endings
       let text = raw.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
 
+      // Strip UI borders (box-drawing chars, pipes, quote markers) before anything else
+      text = stripLeftBorders(text);
+
       // Always clean up terminal copy-paste artefacts
       text = cleanupText(text);
+
+      // Strip leading indent from plain paragraph text
+      text = stripParagraphIndents(text);
 
       // Smart detect: if enabled and no markdown markers found, detect structure
       const smart = smartDetectEl.checked;
@@ -848,7 +903,9 @@
 
     function copyRich() {
       let raw = inputEl.value.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+      raw = stripLeftBorders(raw);
       raw = cleanupText(raw);
+      raw = stripParagraphIndents(raw);
       const smart = smartDetectEl.checked;
       if (smart && !hasMarkdown(raw)) {
         raw = detectStructure(raw);
@@ -872,6 +929,12 @@
     function clearInput() {
       inputEl.value = '';
       outputEl.value = '';
+      outputIsDirty = false;
+    }
+
+    function regenerateOutput() {
+      outputIsDirty = false;
+      convert();
     }
 
     function showToast(msg) {
