@@ -414,6 +414,36 @@
     }
     updateHint();
 
+    // --- Deep-link support ---
+    // Allows a URL like:
+    //   /#dest=whatsapp&text=<urlencoded>
+    //   /?dest=whatsapp&text=<urlencoded>
+    // to pre-fill the input, switch destination, and auto-convert.
+    // Optional: &autocopy=1 also fires Copy to Clipboard after a short delay.
+    (function initFromUrl() {
+      const rawHash = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : '';
+      const rawQuery = window.location.search.startsWith('?') ? window.location.search.slice(1) : '';
+      const params = new URLSearchParams(rawHash || rawQuery);
+      const dest = params.get('dest');
+      const text = params.get('text');
+      if (dest) {
+        const btn = document.querySelector('.dest-btn[data-dest="' + dest + '"]');
+        if (btn) {
+          document.querySelectorAll('.dest-btn').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          currentDest = dest;
+          updateHint();
+        }
+      }
+      if (text) {
+        inputEl.value = text;
+        convert();
+        if (params.get('autocopy') === '1') {
+          setTimeout(function () { try { copyOutput(); } catch (e) {} }, 350);
+        }
+      }
+    })();
+
     // --- Left-border strip ---
     // Strips vertical border characters that get copied from Claude Code terminal UI,
     // chat panels, and similar bordered text. Runs before anything else.
